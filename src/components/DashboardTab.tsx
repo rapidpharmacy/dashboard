@@ -127,7 +127,7 @@ export default function DashboardTab({
 
   function handleExportInventory() {
     downloadCSV(
-      "rapid-pharmacy-inventory.csv",
+      "rapid-relief-pharmacy-inventory.csv",
       ["Name", "SKU", "Batch", "Category", "Stock Qty", "Unit", "Expiry Date", "Unit Price (PKR)", "Supplier", "Status"],
       medicines.map((m) => [
         m.name,

@@ -388,7 +388,7 @@ export default function PharmacyApp() {
         {/* Page Content */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
           {loading ? (
-            <div className="py-20 text-center text-sm text-slate-500">Loading Rapid Pharmacy Dashboard...</div>
+            <div className="py-20 text-center text-sm text-slate-500">Loading Rapid Relief Pharmacy Dashboard...</div>
           ) : (
             <>
               {activeTab === "dashboard" && (

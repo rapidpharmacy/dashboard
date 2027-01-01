@@ -1,4 +1,4 @@
-# Rapid Pharmacy Dashboard
+# Rapid Relief Pharmacy Dashboard
 
 A modern Pharmacy Inventory Management System built with **Next.js (App Router)**, **Tailwind CSS**, **Recharts**, and **MongoDB Atlas (Mongoose)** — configured for **Pakistani Rupees (`Rs.` / `PKR`)** and automatic deployment on **Vercel**.
 

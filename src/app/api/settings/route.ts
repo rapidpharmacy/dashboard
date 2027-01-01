@@ -23,7 +23,7 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   const body = await req.json();
   const payload = {
-    pharmacyName: String(body.pharmacyName || "Rapid Pharmacy"),
+    pharmacyName: String(body.pharmacyName || "Rapid Relief Pharmacy"),
     branchName: String(body.branchName || "Main Branch — Gulberg, Lahore"),
     licenseNumber: String(body.licenseNumber || "DL-LHR-2026-08492"),
     phone: String(body.phone || ""),

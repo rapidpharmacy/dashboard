@@ -56,7 +56,7 @@ export default function ReportsTab({
         <button
           onClick={() =>
             downloadCSV(
-              "rapid-pharmacy-sales-report.csv",
+              "rapid-relief-pharmacy-sales-report.csv",
               ["Invoice", "Customer", "Payment Method", "Total (PKR)", "Date"],
               sales.map((s) => [s.invoiceNumber, s.customerName, s.paymentMethod, s.totalAmount, s.createdAt])
             )

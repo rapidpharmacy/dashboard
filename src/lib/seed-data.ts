@@ -284,7 +284,7 @@ export const seedUsers: StaffUser[] = [
 
 export const seedSettings: PharmacySettings = {
   id: "default-settings",
-  pharmacyName: "Rapid Pharmacy",
+  pharmacyName: "Rapid Relief Pharmacy",
   branchName: "Main Branch — Gulberg, Lahore",
   licenseNumber: "DL-LHR-2026-08492",
   phone: "+92 42 3571 0942",

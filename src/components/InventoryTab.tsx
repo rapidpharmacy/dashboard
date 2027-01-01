@@ -65,7 +65,7 @@ export default function InventoryTab({
           <button
             onClick={() =>
               downloadCSV(
-                "rapid-pharmacy-inventory.csv",
+                "rapid-relief-pharmacy-inventory.csv",
                 ["Name", "Generic", "SKU", "Batch", "Category", "Stock", "Unit", "Reorder Level", "Expiry", "Unit Price (PKR)", "Supplier"],
                 filtered.map((m) => [
                   m.name,

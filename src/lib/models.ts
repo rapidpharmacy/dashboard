@@ -82,7 +82,7 @@ const StaffUserSchema = new Schema(
 const SettingsSchema = new Schema(
   {
     key: { type: String, unique: true, default: "default" },
-    pharmacyName: { type: String, default: "Rapid Pharmacy" },
+    pharmacyName: { type: String, default: "Rapid Relief Pharmacy" },
     branchName: { type: String, default: "Main Branch — Gulberg, Lahore" },
     licenseNumber: { type: String, default: "DL-LHR-2026-08492" },
     phone: { type: String, default: "+92 42 3571 0942" },

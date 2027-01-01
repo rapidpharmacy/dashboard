@@ -5,7 +5,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Rapid Pharmacy — Inventory & Management Dashboard",
+  title: "Rapid Relief Pharmacy — Inventory & Management Dashboard",
   description: "Pharmacy Inventory System built with Next.js, MongoDB Atlas, and Vercel (PKR).",
 };
 

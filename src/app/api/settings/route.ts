@@ -4,6 +4,7 @@ import { SettingsModel, serializeDoc } from "@/lib/models";
 import { getDemoStore } from "@/lib/demo-store";
 import { seedSettings } from "@/lib/seed-data";
 import { recordAuditLog } from "@/lib/logger";
+import { ThemeColorKey } from "@/lib/types";
 
 export async function GET() {
   if (isMongoConfigured()) {
@@ -28,7 +29,7 @@ export async function PUT(req: NextRequest) {
     headingText: String(body.headingText || body.pharmacyName || "Rapid Relief Pharmacy"),
     subheadingText: String(body.subheadingText || "Inventory & Operations Dashboard"),
     logoDataUrl: String(body.logoDataUrl || ""),
-    themeColor: String(body.themeColor || "teal"),
+    themeColor: (body.themeColor || "teal") as ThemeColorKey,
     branchName: String(body.branchName || "Main Branch"),
     licenseNumber: String(body.licenseNumber || "DL-PK-2026-0001"),
     phone: String(body.phone || ""),

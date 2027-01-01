@@ -3,6 +3,7 @@ import { connectToDatabase, isMongoConfigured } from "@/lib/mongodb";
 import { MedicineModel, SaleRecordModel, serializeDoc } from "@/lib/models";
 import { getDemoStore } from "@/lib/demo-store";
 import { recordAuditLog } from "@/lib/logger";
+import { SellMode } from "@/lib/types";
 
 export async function GET() {
   if (isMongoConfigured()) {
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const date = String(body.date || new Date().toISOString().split("T")[0]);
   const medicineId = String(body.medicineId || "");
-  const sellMode = body.sellMode === "tablet" ? "tablet" : "box";
+  const sellMode: SellMode = body.sellMode === "tablet" ? "tablet" : "box";
   const quantity = Math.max(0, Number(body.quantity ?? 0));
   const tabletsSold = Math.max(0, Number(body.tabletsSold ?? 0));
   const unitPrice = Math.max(0, Number(body.unitPrice ?? 0));

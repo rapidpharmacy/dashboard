@@ -49,8 +49,10 @@ export async function POST(req: NextRequest) {
   if (isMongoConfigured()) {
     try {
       await connectToDatabase();
-      const last = await PurchaseRecordModel.findOne().sort({ serialNo: -1 }).lean();
-      const serialNo = last ? Number(last.serialNo) + 1 : 1;
+      const last = await PurchaseRecordModel.findOne()
+        .sort({ serialNo: -1 })
+        .lean<{ serialNo?: number } | null>();
+      const serialNo = last?.serialNo ? Number(last.serialNo) + 1 : 1;
 
       const created = await PurchaseRecordModel.create({
         serialNo,

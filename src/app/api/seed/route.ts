@@ -2,13 +2,22 @@ import { NextResponse } from "next/server";
 import { connectToDatabase, isMongoConfigured } from "@/lib/mongodb";
 import {
   MedicineModel,
-  PurchaseOrderModel,
-  SaleModel,
+  NoteItemModel,
+  PurchaseRecordModel,
+  SaleRecordModel,
   SettingsModel,
   StaffUserModel,
 } from "@/lib/models";
-import { seedMedicines, seedPurchaseOrders, seedSales, seedSettings, seedUsers } from "@/lib/seed-data";
+import {
+  seedMedicines,
+  seedNotes,
+  seedPurchases,
+  seedSales,
+  seedSettings,
+  seedUsers,
+} from "@/lib/seed-data";
 import { resetDemoStore } from "@/lib/demo-store";
+import { recordAuditLog } from "@/lib/logger";
 
 export async function POST() {
   if (!isMongoConfigured()) {
@@ -33,30 +42,17 @@ export async function POST() {
     const insertedMeds = await MedicineModel.insertMany(
       seedMedicines.map(({ id: _id, ...rest }) => rest)
     );
-
     const medIdByName = new Map<string, string>();
     insertedMeds.forEach((m) => medIdByName.set(m.name, String(m._id)));
 
-    await PurchaseOrderModel.insertMany(
-      seedPurchaseOrders.map(({ id: _id, medicineId: _oldId, ...rest }) => {
-        const matchName = rest.itemsSummary.split(" × ")[0]?.trim();
-        return {
-          ...rest,
-          medicineId: medIdByName.get(matchName) ?? "",
-        };
-      })
-    );
-
-    await SaleModel.insertMany(
-      seedSales.map(({ id: _id, items, ...rest }) => ({
+    await PurchaseRecordModel.insertMany(seedPurchases.map(({ id: _id, ...rest }) => rest));
+    await SaleRecordModel.insertMany(
+      seedSales.map(({ id: _id, medicineId: _old, ...rest }) => ({
         ...rest,
-        items: items.map((item) => ({
-          ...item,
-          medicineId: medIdByName.get(item.name) ?? item.medicineId,
-        })),
+        medicineId: medIdByName.get(rest.itemName) ?? "",
       }))
     );
-
+    await NoteItemModel.insertMany(seedNotes.map(({ id: _id, ...rest }) => rest));
     await StaffUserModel.insertMany(seedUsers.map(({ id: _id, ...rest }) => rest));
 
     await SettingsModel.findOneAndUpdate(
@@ -65,9 +61,17 @@ export async function POST() {
       { upsert: true, new: true }
     );
 
+    await recordAuditLog({
+      action: "Seed",
+      module: "Settings",
+      details: `Seeded ${insertedMeds.length} medicines, ${seedPurchases.length} purchases, ${seedSales.length} sales, ${seedNotes.length} notes, and ${seedUsers.length} users.`,
+      performedBy: "Superadmin",
+      role: "Superadmin",
+    });
+
     return NextResponse.json({
       source: "mongodb",
-      message: `Seeded ${insertedMeds.length} medicines, ${seedPurchaseOrders.length} POs, ${seedSales.length} sales, and ${seedUsers.length} users into MongoDB Atlas.`,
+      message: `Seeded Rapid Relief Pharmacy data into MongoDB Atlas successfully!`,
     });
   } catch (err) {
     return NextResponse.json(

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase, isMongoConfigured } from "@/lib/mongodb";
 import { MedicineModel, serializeDoc } from "@/lib/models";
 import { getDemoStore } from "@/lib/demo-store";
+import { recordAuditLog } from "@/lib/logger";
 
 export async function GET() {
   if (isMongoConfigured()) {
@@ -18,44 +19,71 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
+  const stockQty = Math.max(0, Number(body.stockQty ?? 0));
+  const tabletsPerBox = Math.max(0, Number(body.tabletsPerBox ?? 0));
+  const purchasingPrice = Math.max(0, Number(body.purchasingPrice ?? 0));
+  const perTabletCost =
+    tabletsPerBox > 0 ? Number((purchasingPrice / tabletsPerBox).toFixed(2)) : 0;
+  const totalTablets =
+    body.totalTablets !== undefined
+      ? Math.max(0, Number(body.totalTablets))
+      : tabletsPerBox > 0
+      ? stockQty * tabletsPerBox
+      : 0;
+
   const payload = {
     name: String(body.name || "").trim(),
-    generic: String(body.generic || "").trim(),
-    sku: String(body.sku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`).trim(),
+    brandName: String(body.brandName || "").trim(),
+    sku: String(body.sku || `RRP-${Math.floor(1000 + Math.random() * 9000)}`).trim(),
     batchNumber: String(body.batchNumber || `B-${Math.floor(100 + Math.random() * 900)}`).trim(),
     category: String(body.category || "General").trim(),
-    stockQty: Math.max(0, Number(body.stockQty ?? 0)),
+    stockQty,
     unit: String(body.unit || "boxes").trim(),
-    reorderLevel: Math.max(0, Number(body.reorderLevel ?? 25)),
-    expiryDate: String(body.expiryDate || new Date(Date.now() + 180 * 86400000).toISOString().split("T")[0]),
-    unitPrice: Math.max(0, Number(body.unitPrice ?? 0)),
-    supplier: String(body.supplier || "General Distributor").trim(),
-    controlled: Boolean(body.controlled),
+    tabletsPerBox,
+    totalTablets,
+    purchasingPrice,
+    perTabletCost,
+    sellingBoxPrice: Math.max(0, Number(body.sellingBoxPrice ?? 0)),
+    sellingTabletPrice: Math.max(0, Number(body.sellingTabletPrice ?? 0)),
+    reorderLevel: Math.max(0, Number(body.reorderLevel ?? 10)),
+    expiryDate: String(
+      body.expiryDate || new Date(Date.now() + 180 * 86400000).toISOString().split("T")[0]
+    ),
+    supplier: String(body.supplier || "").trim(),
   };
 
   if (!payload.name) {
     return NextResponse.json({ error: "Medicine name is required." }, { status: 400 });
   }
 
+  let saved;
+  let source: "mongodb" | "demo" = "demo";
+
   if (isMongoConfigured()) {
     try {
       await connectToDatabase();
       const created = await MedicineModel.create(payload);
-      return NextResponse.json({ source: "mongodb", item: serializeDoc(created) }, { status: 201 });
+      saved = serializeDoc(created);
+      source = "mongodb";
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Database error." },
         { status: 500 }
       );
     }
+  } else {
+    const store = getDemoStore();
+    saved = { id: `med-${Date.now()}`, ...payload, createdAt: new Date().toISOString() };
+    store.medicines.unshift(saved);
   }
 
-  const store = getDemoStore();
-  const newItem = {
-    id: `med-${Date.now()}`,
-    ...payload,
-    createdAt: new Date().toISOString(),
-  };
-  store.medicines.unshift(newItem);
-  return NextResponse.json({ source: "demo", item: newItem }, { status: 201 });
+  await recordAuditLog({
+    action: "Added",
+    module: "Inventory",
+    details: `Added ${payload.name} (${payload.brandName || "N/A"}) — ${payload.stockQty} ${payload.unit}, box cost Rs. ${payload.purchasingPrice}.`,
+    performedBy: body.performedBy || "Superadmin",
+    role: body.role || "Superadmin",
+  });
+
+  return NextResponse.json({ source, item: saved }, { status: 201 });
 }

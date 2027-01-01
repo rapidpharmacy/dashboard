@@ -1,33 +1,57 @@
-import { seedMedicines, seedPurchaseOrders, seedSales, seedSettings, seedUsers } from "./seed-data";
-import { Medicine, PharmacySettings, PurchaseOrder, Sale, StaffUser } from "./types";
+import {
+  seedLogs,
+  seedMedicines,
+  seedNotes,
+  seedPurchases,
+  seedSales,
+  seedSettings,
+  seedUsers,
+} from "./seed-data";
+import {
+  AuditLog,
+  Medicine,
+  NoteItem,
+  PharmacySettings,
+  PurchaseRecord,
+  SaleRecord,
+  StaffUser,
+} from "./types";
 
 interface DemoStore {
   medicines: Medicine[];
-  purchaseOrders: PurchaseOrder[];
-  sales: Sale[];
+  purchases: PurchaseRecord[];
+  sales: SaleRecord[];
+  notes: NoteItem[];
   users: StaffUser[];
+  logs: AuditLog[];
   settings: PharmacySettings;
 }
 
 declare global {
   // eslint-disable-next-line no-var
-  var rapidPharmacyDemoStore: DemoStore | undefined;
+  var rapidReliefDemoStore: DemoStore | undefined;
 }
 
 export function getDemoStore(): DemoStore {
-  if (!global.rapidPharmacyDemoStore) {
-    global.rapidPharmacyDemoStore = {
+  if (!global.rapidReliefDemoStore) {
+    global.rapidReliefDemoStore = {
       medicines: seedMedicines.map((m) => ({ ...m })),
-      purchaseOrders: seedPurchaseOrders.map((p) => ({ ...p })),
-      sales: seedSales.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i })) })),
-      users: seedUsers.map((u) => ({ ...u })),
-      settings: { ...seedSettings },
+      purchases: seedPurchases.map((p) => ({ ...p })),
+      sales: seedSales.map((s) => ({ ...s })),
+      notes: seedNotes.map((n) => ({ ...n, checklist: n.checklist.map((c) => ({ ...c })) })),
+      users: seedUsers.map((u) => ({ ...u, permissions: [...u.permissions] })),
+      logs: seedLogs.map((l) => ({ ...l })),
+      settings: {
+        ...seedSettings,
+        dashboardWidgets: seedSettings.dashboardWidgets.map((w) => ({ ...w })),
+        templates: [],
+      },
     };
   }
-  return global.rapidPharmacyDemoStore;
+  return global.rapidReliefDemoStore;
 }
 
 export function resetDemoStore() {
-  global.rapidPharmacyDemoStore = undefined;
+  global.rapidReliefDemoStore = undefined;
   return getDemoStore();
 }

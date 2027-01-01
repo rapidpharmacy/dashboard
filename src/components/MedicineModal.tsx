@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { Medicine } from "@/lib/types";
+import { formatPKR } from "@/lib/format";
 
 interface MedicineModalProps {
   open: boolean;
@@ -12,11 +13,11 @@ interface MedicineModalProps {
 }
 
 const CATEGORIES = [
+  "Analgesic",
   "Antibiotic",
   "Cardiac",
   "Diabetes",
   "GI",
-  "Analgesic",
   "Respiratory",
   "Vitamins",
   "General",
@@ -24,72 +25,87 @@ const CATEGORIES = [
 
 export default function MedicineModal({ open, onClose, onSave, initial }: MedicineModalProps) {
   const [name, setName] = useState("");
-  const [generic, setGeneric] = useState("");
+  const [brandName, setBrandName] = useState("");
   const [sku, setSku] = useState("");
   const [batchNumber, setBatchNumber] = useState("");
-  const [category, setCategory] = useState("Antibiotic");
-  const [stockQty, setStockQty] = useState("50");
+  const [category, setCategory] = useState("General");
+  const [stockQty, setStockQty] = useState("10");
   const [unit, setUnit] = useState("boxes");
-  const [reorderLevel, setReorderLevel] = useState("25");
+  const [tabletsPerBox, setTabletsPerBox] = useState("16");
+  const [purchasingPrice, setPurchasingPrice] = useState("300");
+  const [sellingBoxPrice, setSellingBoxPrice] = useState("350");
+  const [sellingTabletPrice, setSellingTabletPrice] = useState("25");
+  const [reorderLevel, setReorderLevel] = useState("10");
   const [expiryDate, setExpiryDate] = useState("");
-  const [unitPrice, setUnitPrice] = useState("");
-  const [supplier, setSupplier] = useState("GSK Pakistan");
-  const [controlled, setControlled] = useState(false);
+  const [supplier, setSupplier] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (initial) {
       setName(initial.name);
-      setGeneric(initial.generic);
+      setBrandName(initial.brandName || "");
       setSku(initial.sku);
-      setBatchNumber(initial.batchNumber);
-      setCategory(initial.category);
+      setBatchNumber(initial.batchNumber || "");
+      setCategory(initial.category || "General");
       setStockQty(String(initial.stockQty));
-      setUnit(initial.unit);
-      setReorderLevel(String(initial.reorderLevel));
+      setUnit(initial.unit || "boxes");
+      setTabletsPerBox(String(initial.tabletsPerBox || 0));
+      setPurchasingPrice(String(initial.purchasingPrice || 0));
+      setSellingBoxPrice(String(initial.sellingBoxPrice || 0));
+      setSellingTabletPrice(String(initial.sellingTabletPrice || 0));
+      setReorderLevel(String(initial.reorderLevel ?? 10));
       setExpiryDate(initial.expiryDate);
-      setUnitPrice(String(initial.unitPrice));
-      setSupplier(initial.supplier);
-      setControlled(Boolean(initial.controlled));
+      setSupplier(initial.supplier || "");
     } else {
       const nextYear = new Date();
-      nextYear.setMonth(nextYear.getMonth() + 12);
+      nextYear.setFullYear(nextYear.getFullYear() + 1);
       setName("");
-      setGeneric("");
-      setSku(`SKU-${Math.floor(1000 + Math.random() * 9000)}`);
+      setBrandName("");
+      setSku(`RRP-${Math.floor(1000 + Math.random() * 9000)}`);
       setBatchNumber(`B-${Math.floor(100 + Math.random() * 900)}`);
-      setCategory("Antibiotic");
-      setStockQty("50");
+      setCategory("General");
+      setStockQty("10");
       setUnit("boxes");
-      setReorderLevel("25");
+      setTabletsPerBox("16");
+      setPurchasingPrice("300");
+      setSellingBoxPrice("350");
+      setSellingTabletPrice("25");
+      setReorderLevel("10");
       setExpiryDate(nextYear.toISOString().split("T")[0]);
-      setUnitPrice("450");
-      setSupplier("GSK Pakistan");
-      setControlled(false);
+      setSupplier("");
     }
   }, [initial, open]);
 
   if (!open) return null;
+
+  const tabsNum = Math.max(0, Number(tabletsPerBox) || 0);
+  const boxCostNum = Math.max(0, Number(purchasingPrice) || 0);
+  const autoTabletCost = tabsNum > 0 ? boxCostNum / tabsNum : 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     try {
+      const qty = Math.max(0, Number(stockQty) || 0);
       await onSave(
         {
           name: name.trim(),
-          generic: generic.trim(),
+          brandName: brandName.trim(),
           sku: sku.trim(),
           batchNumber: batchNumber.trim(),
           category,
-          stockQty: Math.max(0, Number(stockQty) || 0),
+          stockQty: qty,
           unit: unit.trim() || "boxes",
+          tabletsPerBox: tabsNum,
+          totalTablets: tabsNum > 0 ? qty * tabsNum : 0,
+          purchasingPrice: boxCostNum,
+          perTabletCost: Number(autoTabletCost.toFixed(2)),
+          sellingBoxPrice: Math.max(0, Number(sellingBoxPrice) || 0),
+          sellingTabletPrice: Math.max(0, Number(sellingTabletPrice) || 0),
           reorderLevel: Math.max(0, Number(reorderLevel) || 0),
           expiryDate,
-          unitPrice: Math.max(0, Number(unitPrice) || 0),
           supplier: supplier.trim(),
-          controlled,
         },
         initial?.id
       );
@@ -101,13 +117,15 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              {initial ? "Edit Medicine" : "Add New Medicine"}
+              {initial ? "Amend Inventory Item" : "Add Inventory Item"}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">All prices in Pakistani Rupees (Rs.)</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Per-tablet cost calculates automatically from box cost ÷ tablets per box
+            </p>
           </div>
           <button
             type="button"
@@ -120,24 +138,24 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Medicine Name *</label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Item Name *</label>
               <input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Amoxicillin 500mg"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                placeholder="e.g. Paracetamol 500mg"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Form / Generic Description</label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Brand Name</label>
               <input
-                value={generic}
-                onChange={(e) => setGeneric(e.target.value)}
-                placeholder="e.g. Oral capsule (Pack of 100)"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                placeholder="e.g. Panadol (GSK)"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
@@ -146,16 +164,16 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
               <input
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Batch Number</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Batch #</label>
               <input
                 value={batchNumber}
                 onChange={(e) => setBatchNumber(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
@@ -164,7 +182,7 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -179,74 +197,108 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
               <input
                 value={supplier}
                 onChange={(e) => setSupplier(e.target.value)}
-                placeholder="e.g. Getz Pharma"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                placeholder="e.g. GSK Pakistan"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Stock Qty</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Quantity (Boxes)</label>
               <input
                 type="number"
                 min={0}
                 value={stockQty}
                 onChange={(e) => setStockQty(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Unit</label>
-              <input
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                placeholder="boxes, pens, bottles"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Unit Price (PKR Rs.)</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tablets per Box (Optional)
+              </label>
               <input
                 type="number"
                 min={0}
-                value={unitPrice}
-                onChange={(e) => setUnitPrice(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                value={tabletsPerBox}
+                onChange={(e) => setTabletsPerBox(e.target.value)}
+                placeholder="0 if not sold per tablet"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Reorder Level</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Purchasing Price / Box (Rs.)
+              </label>
               <input
                 type="number"
+                step="0.01"
                 min={0}
-                value={reorderLevel}
-                onChange={(e) => setReorderLevel(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                value={purchasingPrice}
+                onChange={(e) => setPurchasingPrice(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Expiry Date</label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Auto Per-Tablet Cost (Rs.)
+              </label>
+              <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800">
+                {tabsNum > 0 ? formatPKR(autoTabletCost, true) : "—"}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Selling Price / Box (Rs.)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={sellingBoxPrice}
+                onChange={(e) => setSellingBoxPrice(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Selling Price / Tablet (Rs.)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={sellingTabletPrice}
+                onChange={(e) => setSellingTabletPrice(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Expiry Date *</label>
               <input
                 type="date"
                 required
                 value={expiryDate}
                 onChange={(e) => setExpiryDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
 
-            <label className="sm:col-span-2 flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Low Stock Alert Level</label>
               <input
-                type="checkbox"
-                checked={controlled}
-                onChange={(e) => setControlled(e.target.checked)}
-                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                type="number"
+                min={0}
+                value={reorderLevel}
+                onChange={(e) => setReorderLevel(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              Controlled / Prescription-only medicine
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
@@ -260,9 +312,9 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--theme-primary)] text-white hover:opacity-90 disabled:opacity-60"
             >
-              {saving ? "Saving..." : initial ? "Save Changes" : "Add Medicine"}
+              {saving ? "Saving..." : initial ? "Save Changes" : "Add Item"}
             </button>
           </div>
         </form>

@@ -1,145 +1,352 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, Plus, Truck, X } from "lucide-react";
-import { Medicine, POStatus, PurchaseOrder } from "@/lib/types";
+import { useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { PurchaseRecord } from "@/lib/types";
 import { formatPKR, formatShortDate } from "@/lib/format";
-import { POStatusBadge } from "./StatusBadge";
+import { exportToExcel, exportToPDF } from "@/lib/export";
+import ExportButtons from "./ExportButtons";
 
 interface PurchasingTabProps {
-  purchaseOrders: PurchaseOrder[];
-  medicines: Medicine[];
-  onCreatePO: (payload: {
-    supplier: string;
-    itemsSummary: string;
-    medicineId: string;
+  purchases: PurchaseRecord[];
+  onAddPurchase: (payload: {
+    date: string;
+    brandName: string;
+    name: string;
     quantity: number;
-    totalAmount: number;
-    expectedDate: string;
+    tabletsPerBox?: number;
+    purchasingPrice: number;
+    perTabletCost?: number;
+    expiryDate: string;
+    supplier?: string;
   }) => Promise<void>;
-  onUpdatePOStatus: (id: string, status: POStatus) => Promise<void>;
+  onDeletePurchase: (id: string) => Promise<void>;
 }
 
-const SUPPLIERS = [
-  { name: "GSK Pakistan", leadTime: "2–3 days", city: "Karachi / Lahore" },
-  { name: "Getz Pharma", leadTime: "1–2 days", city: "Karachi" },
-  { name: "Searle Pakistan", leadTime: "2–4 days", city: "Karachi" },
-  { name: "Hilton Pharma", leadTime: "2–3 days", city: "Lahore" },
-  { name: "Sanofi Pakistan", leadTime: "3–5 days", city: "Karachi" },
-  { name: "Sami Pharma", leadTime: "2–3 days", city: "Karachi" },
-];
-
 export default function PurchasingTab({
-  purchaseOrders,
-  medicines,
-  onCreatePO,
-  onUpdatePOStatus,
+  purchases,
+  onAddPurchase,
+  onDeletePurchase,
 }: PurchasingTabProps) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? "");
-  const [supplier, setSupplier] = useState("GSK Pakistan");
-  const [quantity, setQuantity] = useState("50");
-  const [expectedDate, setExpectedDate] = useState(
-    new Date(Date.now() + 3 * 86400000).toISOString().split("T")[0]
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [brandName, setBrandName] = useState("");
+  const [name, setName] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [tabletsPerBox, setTabletsPerBox] = useState("");
+  const [purchasingPrice, setPurchasingPrice] = useState("");
+  const [perTabletCostOverride, setPerTabletCostOverride] = useState("");
+  const [expiryDate, setExpiryDate] = useState(
+    new Date(Date.now() + 365 * 86400000).toISOString().split("T")[0]
   );
+  const [supplier, setSupplier] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const selectedMed = medicines.find((m) => m.id === selectedMedId);
-  const estimatedTotal = (selectedMed?.unitPrice ?? 0) * Math.max(1, Number(quantity) || 1);
+  const [search, setSearch] = useState("");
+  const [brandFilter, setBrandFilter] = useState("All");
+
+  const tabsNum = Number(tabletsPerBox) || 0;
+  const priceNum = Number(purchasingPrice) || 0;
+  const autoPerTablet = tabsNum > 0 && priceNum > 0 ? priceNum / tabsNum : 0;
+  const effectivePerTablet =
+    perTabletCostOverride && Number(perTabletCostOverride) > 0
+      ? Number(perTabletCostOverride)
+      : autoPerTablet;
+
+  const brands = useMemo(
+    () => ["All", ...Array.from(new Set(purchases.map((p) => p.brandName).filter(Boolean)))],
+    [purchases]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return purchases.filter((p) => {
+      if (brandFilter !== "All" && p.brandName !== brandFilter) return false;
+      if (
+        q &&
+        !p.name.toLowerCase().includes(q) &&
+        !(p.brandName || "").toLowerCase().includes(q) &&
+        !String(p.serialNo).includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [purchases, search, brandFilter]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedMed) return;
+    if (!name.trim() || !purchasingPrice) return;
     setSaving(true);
     try {
-      const qty = Math.max(1, Number(quantity) || 1);
-      await onCreatePO({
-        supplier,
-        medicineId: selectedMed.id,
-        itemsSummary: `${selectedMed.name} × ${qty} ${selectedMed.unit}`,
-        quantity: qty,
-        totalAmount: qty * selectedMed.unitPrice,
-        expectedDate,
+      await onAddPurchase({
+        date,
+        brandName: brandName.trim(),
+        name: name.trim(),
+        quantity: Math.max(1, Number(quantity) || 1),
+        tabletsPerBox: tabsNum > 0 ? tabsNum : 0,
+        purchasingPrice: Math.max(0, priceNum),
+        perTabletCost: effectivePerTablet > 0 ? Number(effectivePerTablet.toFixed(2)) : 0,
+        expiryDate,
+        supplier: supplier.trim(),
       });
-      setModalOpen(false);
+      setName("");
+      setBrandName("");
+      setQuantity("1");
+      setTabletsPerBox("");
+      setPurchasingPrice("");
+      setPerTabletCostOverride("");
+      setSupplier("");
     } finally {
       setSaving(false);
     }
   }
 
+  const headers = [
+    "S.No",
+    "Date",
+    "Brand Name",
+    "Name",
+    "Quantity",
+    "Tablets / Box",
+    "Purchasing Price (PKR)",
+    "Per Tablet Cost (PKR)",
+    "Total Cost (PKR)",
+    "Expiry",
+  ];
+  const exportRows = filtered.map((p) => [
+    p.serialNo,
+    p.date,
+    p.brandName || "—",
+    p.name,
+    p.quantity,
+    p.tabletsPerBox || "—",
+    p.purchasingPrice,
+    p.perTabletCost || "—",
+    p.totalCost,
+    p.expiryDate,
+  ]);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Purchasing & Suppliers</h2>
+          <h2 className="text-xl font-bold text-slate-900">Stock Purchasing</h2>
           <p className="text-xs text-slate-500">
-            Create purchase orders and receive deliveries directly into inventory stock
+            Add box purchases — per-tablet cost breaks down automatically and updates Inventory stock
           </p>
         </div>
-        <button
-          onClick={() => {
-            if (!selectedMedId && medicines[0]) setSelectedMedId(medicines[0].id);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700"
-        >
-          <Plus className="w-4 h-4" /> New Purchase Order
-        </button>
+        <ExportButtons
+          onExcel={() => exportToExcel("rapid-relief-purchasing", "Stock Purchasing", headers, exportRows)}
+          onPDF={() =>
+            exportToPDF(
+              "Stock Purchasing Report",
+              headers,
+              exportRows,
+              `Total Shown: ${formatPKR(filtered.reduce((s, p) => s + p.totalCost, 0))}`
+            )
+          }
+        />
       </div>
 
-      {/* Purchase Orders Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900">Purchase Orders</h3>
-          <span className="text-xs text-slate-500">{purchaseOrders.length} orders</span>
+      {/* Add Stock Purchasing Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-slate-900">Add Stock Purchase Entry</h3>
+          {autoPerTablet > 0 && (
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+              Auto Breakdown: {formatPKR(autoPerTablet, true)} / tablet
+            </span>
+          )}
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Date *</label>
+            <input
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Brand Name</label>
+            <input
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              placeholder="e.g. Panadol (GSK)"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Name *</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Paracetamol 500mg"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Quantity (Boxes) *</label>
+            <input
+              type="number"
+              required
+              min={1}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Tablets per Box (Optional)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={tabletsPerBox}
+              onChange={(e) => setTabletsPerBox(e.target.value)}
+              placeholder="e.g. 16"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Purchasing Price / Box (Rs.) *
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              required
+              min={0}
+              value={purchasingPrice}
+              onChange={(e) => setPurchasingPrice(e.target.value)}
+              placeholder="e.g. 300"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Per Tablet Cost (Optional)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min={0}
+              value={perTabletCostOverride}
+              onChange={(e) => setPerTabletCostOverride(e.target.value)}
+              placeholder={autoPerTablet > 0 ? autoPerTablet.toFixed(2) : "Auto-calculated"}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Expiry *</label>
+            <input
+              type="date"
+              required
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div className="text-xs text-slate-600">
+            Total Purchase Cost:{" "}
+            <strong className="text-slate-900">
+              {formatPKR((Number(quantity) || 0) * priceNum)}
+            </strong>
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+          >
+            <Plus className="w-4 h-4" />
+            {saving ? "Saving..." : "Add Purchase & Update Inventory"}
+          </button>
+        </div>
+      </form>
+
+      {/* Filters */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-wrap gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search S.No, medicine name, or brand..."
+          className="flex-1 min-w-[200px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+        />
+        <select
+          value={brandFilter}
+          onChange={(e) => setBrandFilter(e.target.value)}
+          className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white"
+        >
+          {brands.map((b) => (
+            <option key={b} value={b}>
+              Brand: {b}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50/70 text-xs font-medium text-slate-500 border-b border-slate-100">
               <tr>
-                <th className="py-3 px-4">PO #</th>
-                <th className="py-3 px-3">Supplier</th>
-                <th className="py-3 px-3">Items</th>
-                <th className="py-3 px-3">Total (PKR)</th>
-                <th className="py-3 px-3">Expected</th>
-                <th className="py-3 px-3">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-3">S.No</th>
+                <th className="py-3 px-3">Date</th>
+                <th className="py-3 px-3">Brand Name</th>
+                <th className="py-3 px-3">Name</th>
+                <th className="py-3 px-3">Qty</th>
+                <th className="py-3 px-3">Tablets/Box</th>
+                <th className="py-3 px-3">Purchasing Price</th>
+                <th className="py-3 px-3">Per Tablet Cost</th>
+                <th className="py-3 px-3">Expiry</th>
+                <th className="py-3 px-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {purchaseOrders.map((po) => (
-                <tr key={po.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">{po.poNumber}</td>
-                  <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{po.supplier}</td>
-                  <td className="py-3 px-3 text-xs text-slate-600">{po.itemsSummary}</td>
-                  <td className="py-3 px-3 text-xs font-semibold text-slate-900 whitespace-nowrap">
-                    {formatPKR(po.totalAmount)}
+              {filtered.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 px-3 text-xs font-semibold text-slate-700">{p.serialNo}</td>
+                  <td className="py-3 px-3 text-xs text-slate-600 whitespace-nowrap">
+                    {formatShortDate(p.date)}
+                  </td>
+                  <td className="py-3 px-3 text-xs text-slate-700">{p.brandName || "—"}</td>
+                  <td className="py-3 px-3 text-xs font-semibold text-slate-900">{p.name}</td>
+                  <td className="py-3 px-3 text-xs text-slate-800">{p.quantity}</td>
+                  <td className="py-3 px-3 text-xs text-slate-600">
+                    {p.tabletsPerBox && p.tabletsPerBox > 0 ? p.tabletsPerBox : "—"}
+                  </td>
+                  <td className="py-3 px-3 text-xs font-medium text-slate-900 whitespace-nowrap">
+                    {formatPKR(p.purchasingPrice)}
+                    <div className="text-[10px] text-slate-400">Total: {formatPKR(p.totalCost)}</div>
+                  </td>
+                  <td className="py-3 px-3 text-xs text-teal-700 font-medium whitespace-nowrap">
+                    {p.perTabletCost && p.perTabletCost > 0
+                      ? formatPKR(p.perTabletCost, true)
+                      : "—"}
                   </td>
                   <td className="py-3 px-3 text-xs text-slate-600 whitespace-nowrap">
-                    {formatShortDate(po.expectedDate)}
+                    {formatShortDate(p.expiryDate)}
                   </td>
-                  <td className="py-3 px-3">
-                    <POStatusBadge status={po.status} />
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    {po.status === "Ordered" && (
-                      <button
-                        onClick={() => onUpdatePOStatus(po.id, "In Transit")}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-xs font-medium mr-1.5 hover:bg-sky-100"
-                      >
-                        <Truck className="w-3.5 h-3.5" /> In Transit
-                      </button>
-                    )}
-                    {po.status !== "Received" ? (
-                      <button
-                        onClick={() => onUpdatePOStatus(po.id, "Received")}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Receive Stock
-                      </button>
-                    ) : (
-                      <span className="text-xs text-emerald-600 font-medium">Stock Updated</span>
-                    )}
+                  <td className="py-3 px-3 text-right">
+                    <button
+                      onClick={() => onDeletePurchase(p.id)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      title="Delete purchase record"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -147,103 +354,6 @@ export default function PurchasingTab({
           </table>
         </div>
       </div>
-
-      {/* Suppliers Directory */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-        <h3 className="text-base font-semibold text-slate-900 mb-3">Registered Suppliers</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {SUPPLIERS.map((s) => (
-            <div key={s.name} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
-              <div className="font-semibold text-sm text-slate-900">{s.name}</div>
-              <div className="text-xs text-slate-500 mt-1">Hub: {s.city}</div>
-              <div className="text-xs text-teal-700 font-medium mt-0.5">Avg. Lead Time: {s.leadTime}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Create PO Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <h3 className="text-base font-semibold text-slate-900">New Purchase Order</h3>
-              <button onClick={() => setModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Medicine</label>
-                <select
-                  value={selectedMedId}
-                  onChange={(e) => {
-                    setSelectedMedId(e.target.value);
-                    const found = medicines.find((m) => m.id === e.target.value);
-                    if (found?.supplier) setSupplier(found.supplier);
-                  }}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
-                >
-                  {medicines.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({formatPKR(m.unitPrice)}/{m.unit})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Supplier</label>
-                <input
-                  value={supplier}
-                  onChange={(e) => setSupplier(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Expected Date</label>
-                  <input
-                    type="date"
-                    value={expectedDate}
-                    onChange={(e) => setExpectedDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-between">
-                <span className="text-xs font-medium text-teal-800">Estimated Total</span>
-                <span className="text-base font-bold text-teal-900">{formatPKR(estimatedTotal)}</span>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
-                >
-                  {saving ? "Creating..." : "Create PO"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

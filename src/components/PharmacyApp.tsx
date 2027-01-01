@@ -93,6 +93,7 @@ export default function PharmacyApp() {
 
   const [medicineModalOpen, setMedicineModalOpen] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
+  const [prefillMedicine, setPrefillMedicine] = useState<Partial<Medicine> | null>(null);
   const [toast, setToast] = useState<string>("");
 
   function showToast(msg: string) {
@@ -560,7 +561,16 @@ export default function PharmacyApp() {
                 />
               )}
               {activeTab === "selling" && (
-                <SellingTab medicines={medicines} sales={sales} onAddSale={handleAddSale} />
+                <SellingTab
+                  medicines={medicines}
+                  sales={sales}
+                  onAddSale={handleAddSale}
+                  onPromptAddToInventory={(prefill) => {
+                    setEditingMedicine(null);
+                    setPrefillMedicine(prefill);
+                    setMedicineModalOpen(true);
+                  }}
+                />
               )}
               {activeTab === "revenue" && <RevenueTab purchases={purchases} sales={sales} />}
               {activeTab === "notes" && (
@@ -601,9 +611,11 @@ export default function PharmacyApp() {
         onClose={() => {
           setMedicineModalOpen(false);
           setEditingMedicine(null);
+          setPrefillMedicine(null);
         }}
         onSave={handleSaveMedicine}
         initial={editingMedicine}
+        prefill={prefillMedicine}
       />
 
       {toast && (

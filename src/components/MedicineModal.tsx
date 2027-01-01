@@ -10,6 +10,7 @@ interface MedicineModalProps {
   onClose: () => void;
   onSave: (data: Omit<Medicine, "id">, existingId?: string) => Promise<void>;
   initial?: Medicine | null;
+  prefill?: Partial<Medicine> | null;
 }
 
 const CATEGORIES = [
@@ -23,7 +24,7 @@ const CATEGORIES = [
   "General",
 ];
 
-export default function MedicineModal({ open, onClose, onSave, initial }: MedicineModalProps) {
+export default function MedicineModal({ open, onClose, onSave, initial, prefill }: MedicineModalProps) {
   const [name, setName] = useState("");
   const [brandName, setBrandName] = useState("");
   const [sku, setSku] = useState("");
@@ -59,22 +60,22 @@ export default function MedicineModal({ open, onClose, onSave, initial }: Medici
     } else {
       const nextYear = new Date();
       nextYear.setFullYear(nextYear.getFullYear() + 1);
-      setName("");
-      setBrandName("");
-      setSku(`RRP-${Math.floor(1000 + Math.random() * 9000)}`);
-      setBatchNumber(`B-${Math.floor(100 + Math.random() * 900)}`);
-      setCategory("General");
-      setStockQty("10");
-      setUnit("boxes");
-      setTabletsPerBox("16");
-      setPurchasingPrice("300");
-      setSellingBoxPrice("350");
-      setSellingTabletPrice("25");
-      setReorderLevel("10");
-      setExpiryDate(nextYear.toISOString().split("T")[0]);
-      setSupplier("");
+      setName(prefill?.name || "");
+      setBrandName(prefill?.brandName || "");
+      setSku(prefill?.sku || `RRP-${Math.floor(1000 + Math.random() * 9000)}`);
+      setBatchNumber(prefill?.batchNumber || `B-${Math.floor(100 + Math.random() * 900)}`);
+      setCategory(prefill?.category || "General");
+      setStockQty(String(prefill?.stockQty ?? 10));
+      setUnit(prefill?.unit || "boxes");
+      setTabletsPerBox(String(prefill?.tabletsPerBox ?? 16));
+      setPurchasingPrice(String(prefill?.purchasingPrice ?? 300));
+      setSellingBoxPrice(String(prefill?.sellingBoxPrice ?? 350));
+      setSellingTabletPrice(String(prefill?.sellingTabletPrice ?? 25));
+      setReorderLevel(String(prefill?.reorderLevel ?? 10));
+      setExpiryDate(prefill?.expiryDate || nextYear.toISOString().split("T")[0]);
+      setSupplier(prefill?.supplier || "");
     }
-  }, [initial, open]);
+  }, [initial, prefill, open]);
 
   if (!open) return null;
 
